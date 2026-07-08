@@ -19,6 +19,11 @@ logger = logging.getLogger(__name__)
 _GLOBAL_DEFAULTS: dict[str, Any] = {
     "tool_progress": "all",
     "tool_progress_grouping": "accumulate",  # "accumulate" = edit one bubble; "separate" = one msg per tool
+    # Whether terminal commands in tool progress render as fenced code blocks
+    # on markdown-capable (supports_code_blocks) platforms. Disable on
+    # platforms where the resulting rich-text bubble reads too heavy and the
+    # compact `terminal: "cmd…"` one-liner is preferred.
+    "tool_progress_code_blocks": True,
     "show_reasoning": False,
     "reasoning_style": "code",  # "code" (💭 **Reasoning:** + fence), "blockquote" ("> "), "subtext" ("-# " Discord)
     "tool_preview_length": 0,
@@ -207,6 +212,7 @@ _NORMALISERS: dict[str, Any] = {
     "busy_ack_detail": _norm_bool,
     "busy_steer_ack_enabled": _norm_bool,
     "thinking_progress": _norm_bool,
+    "tool_progress_code_blocks": _norm_bool,
     "cleanup_progress": _norm_cleanup_progress,
     "live_status": _norm_tristate("full", "off", {"full", "verb", "off"}, extra_truthy={"all"}),
     "tool_progress_grouping": _norm_choice(("accumulate", "separate")),
