@@ -6973,6 +6973,9 @@ class _ChatStreamAccumulator:
         return made_progress
 
     def feed(self, chunk: Any) -> bool:
+        # A cancelled compression must stop reading the stream even while tokens trickle in.
+        if _aux_interrupt_protected() and _aux_interrupt_cancel_requested():
+            raise AuxiliaryExplicitCancellation()
         # Every frame records transport timing (TTFP); only a substantive payload ticks the
         # forward-progress hook that keeps compression alive (and is reported as True).
         _notify_aux_timing_response()
@@ -7778,7 +7781,9 @@ def call_llm(
     queue_started_at = time.monotonic()
     semaphore = _acquire_sync_aux_semaphore(task)
     if semaphore is not None:
-        semaphore.acquire()
+        while not semaphore.acquire(timeout=0.05):
+            if _aux_interrupt_cancel_requested():
+                raise AuxiliaryExplicitCancellation()
     request_started_at = time.monotonic()
     if latency_info is not None:
         latency_info["queue_wait_ms"] = _elapsed_ms(queue_started_at, request_started_at)
