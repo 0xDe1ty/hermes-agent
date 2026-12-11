@@ -318,15 +318,22 @@ class GatewayTurnProgressMixin:
         pl = get_tool_preview_max_len()
         return pl if pl > 0 else 40
 
+    def _progress_code_blocks_enabled(self) -> bool:
+        """display.tool_progress_code_blocks (default True), resolved per platform by the turn."""
+        return bool(getattr(self._ctx, "progress_code_blocks", True))
+
     def _progress_terminal_blocks(self, adapter, tool_name, args, emoji):
         """(full, short) fenced blocks for a terminal command on markdown platforms, else (None, None).
 
         No language tag: Slack mrkdwn renders it as a literal first code line. Verbose shows the FULL
         command; "all"/"new" truncate to one line capped at ``tool_preview_length``. Consecutive
         terminal calls drop the repeated header so back-to-back commands render as adjacent blocks.
+        ``display.tool_progress_code_blocks=false`` keeps the compact one-liner on platforms where
+        the fenced block reads too heavy (e.g. Feishu posts).
         """
         if not (
-            getattr(adapter, "supports_code_blocks", False) and tool_name == "terminal" and isinstance(args, dict)
+            self._progress_code_blocks_enabled()
+            and getattr(adapter, "supports_code_blocks", False) and tool_name == "terminal" and isinstance(args, dict)
             and isinstance(args.get("command"), str) and args["command"].strip()
         ):
             return None, None
