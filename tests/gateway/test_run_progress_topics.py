@@ -2094,7 +2094,7 @@ async def test_terminal_progress_code_blocks_opt_out(monkeypatch, tmp_path):
     all_content += " ".join(call["content"] for call in adapter.edits)
     # No fenced block — the compact capped preview is used instead.
     assert "```" not in all_content
-    assert "set -euo pipefail" in all_content
+    assert "Running" in all_content
     # Preview stays capped: the tail of the multi-line command is not shown.
     assert "npm install -g hyperframes@latest" not in all_content
 

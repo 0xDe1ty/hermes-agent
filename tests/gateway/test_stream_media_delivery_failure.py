@@ -10,7 +10,7 @@ from gateway.session import SessionSource
 
 class RecordingAdapter(BasePlatformAdapter):
     def __init__(self, result):
-        super().__init__(config=PlatformConfig(extra={}), platform=Platform.FEISHU)
+        super().__init__(config=PlatformConfig(extra={}), platform=Platform.WEBHOOK)
         self.result = result
         self.document_calls = []
 
@@ -46,7 +46,7 @@ async def test_post_stream_media_delivery_logs_sendresult_failure(tmp_path, capl
     adapter = RecordingAdapter(SendResult(success=False, error="file upload missing file_key"))
     event = MessageEvent(
         text="trigger",
-        source=SessionSource(platform=Platform.FEISHU, chat_id="oc_test", message_id="om_test"),
+        source=SessionSource(platform=Platform.WEBHOOK, chat_id="oc_test", message_id="om_test"),
         message_id="om_test",
     )
 
@@ -56,6 +56,7 @@ async def test_post_stream_media_delivery_logs_sendresult_failure(tmp_path, capl
             f"done\nMEDIA:{artifact}",
             event,
             adapter,
+            thread_metadata={},
         )
 
     assert adapter.document_calls
