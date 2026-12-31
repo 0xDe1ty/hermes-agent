@@ -3539,6 +3539,27 @@ class GatewayRunner(
             logger.warning("Profile provisioning failed", exc_info=True)
             source.profile_prepare_rejected = "profile_provision_failed"
             return None
+        if profile != "default":
+            reconcile = getattr(self, "reconcile_served_profiles", None)
+            served_homes = getattr(self, "_served_profile_homes", None)
+            authorities = getattr(self, "session_authorities", None)
+            needs_serve = False
+            if callable(reconcile) and getattr(self, "_running", False) and served_homes is not None:
+                if profile not in served_homes:
+                    needs_serve = True
+                elif authorities is not None and authorities.for_home(served_homes[profile]) is None:
+                    needs_serve = True
+            if needs_serve:
+                try:
+                    await reconcile(reason="auto-provision")
+                except Exception:
+                    logger.warning(
+                        "Immediate profile reconcile after auto-provisioning %r failed",
+                        profile,
+                        exc_info=True,
+                    )
+                    source.profile_prepare_rejected = "profile_serve_failed"
+                    return None
         source.profile = profile
         return source
 

@@ -269,6 +269,17 @@ class GatewayAuthorizationMixin:
             return False
         if self._is_routed_turn_origin(platform, profile_name, chat_id, thread_id):
             return True
+        pcfg = (getattr(self.config, "platforms", None) or {}).get(platform)
+        extra = getattr(pcfg, "extra", None)
+        raw_auto = extra.get("profile_auto_provision", False) if isinstance(extra, dict) else False
+        if raw_auto is True or str(raw_auto or "").strip().lower() in {"1", "true", "yes", "on"}:
+            from gateway.profile_provisioning import ProfileIdentityRegistry
+            from hermes_constants import get_hermes_home
+            primary_home = Path(getattr(self, "_multiplex_primary_home", None) or get_hermes_home())
+            if ProfileIdentityRegistry(primary_home).lookup_profile_for_target(
+                platform.value, str(chat_id or "")
+            ) == profile_name:
+                return True
         from cron.scheduler_preflight import SharedRouteAdapters
         routes = [r for r in dispatch_routes if r.profile == profile_name]
         sentinel = object()

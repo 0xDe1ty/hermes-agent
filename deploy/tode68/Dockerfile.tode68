@@ -29,6 +29,7 @@ COPY gateway/run_adapters.py /opt/hermes/gateway/run_adapters.py
 COPY gateway/run_busy.py /opt/hermes/gateway/run_busy.py
 COPY gateway/run_inbound.py /opt/hermes/gateway/run_inbound.py
 COPY gateway/run_startup.py /opt/hermes/gateway/run_startup.py
+COPY gateway/session_ingress_context.py /opt/hermes/gateway/session_ingress_context.py
 COPY gateway/slash_commands.py /opt/hermes/gateway/slash_commands.py
 COPY gateway/slash_commands_session.py /opt/hermes/gateway/slash_commands_session.py
 COPY hermes_cli/default_plugins.py /opt/hermes/hermes_cli/default_plugins.py
@@ -69,6 +70,7 @@ RUN set -eu; \
         /opt/hermes/gateway/run_busy.py \
         /opt/hermes/gateway/run_inbound.py \
         /opt/hermes/gateway/run_startup.py \
+        /opt/hermes/gateway/session_ingress_context.py \
         /opt/hermes/gateway/slash_commands.py \
         /opt/hermes/gateway/slash_commands_session.py \
         /opt/hermes/hermes_cli/default_plugins.py \
@@ -103,6 +105,7 @@ RUN set -eu; \
         /opt/hermes/gateway/run_busy.py \
         /opt/hermes/gateway/run_inbound.py \
         /opt/hermes/gateway/run_startup.py \
+        /opt/hermes/gateway/session_ingress_context.py \
         /opt/hermes/gateway/slash_commands.py \
         /opt/hermes/gateway/slash_commands_session.py \
         /opt/hermes/hermes_cli/default_plugins.py \
@@ -137,6 +140,7 @@ RUN set -eu; \
         /opt/hermes/gateway/run_busy.py \
         /opt/hermes/gateway/run_inbound.py \
         /opt/hermes/gateway/run_startup.py \
+        /opt/hermes/gateway/session_ingress_context.py \
         /opt/hermes/gateway/slash_commands.py \
         /opt/hermes/gateway/slash_commands_session.py \
         /opt/hermes/hermes_cli/default_plugins.py \
