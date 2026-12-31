@@ -184,13 +184,7 @@ def start(runner) -> None:
     hour = int(raw)
     if not 0 <= hour <= 23:
         raise ValueError("HERMES_GROUP_DAILY_RESET_HOUR must be 0..23")
-    from gateway.config import SessionResetPolicy
-
-    # 本机制拥有群聊会话边界，关闭原生群聊过期重置，防止忙碌后补做。
-    for kind in ("group",):
-        runner.config.reset_by_type[kind] = SessionResetPolicy(mode="none")
-    if runner.config.reset_by_platform:
-        raise ValueError("Daily group reset requires no platform reset overrides")
+    # v1.1.2 已从核心移除 SessionResetPolicy 原生自动重置，由本机制直接负责每日群聊边界。
     home = Path(runner._multiplex_primary_home)
     receipt_path = home / "state" / "daily-group-reset.json"
 

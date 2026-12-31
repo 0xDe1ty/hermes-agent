@@ -191,3 +191,22 @@ class DailyResetTests(unittest.IsolatedAsyncioTestCase):
             self.runner._release_running_agent_state(self.key)
         with patch("cron.scheduler.get_running_job_ids", return_value={"job"}):
             self.assertTrue(daily.profile_busy(self.runner, [self.key]))
+
+    async def test_start_spawns_supervised_watcher_and_validates_hour(self):
+        with patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("HERMES_GROUP_DAILY_RESET_HOUR", None)
+            with patch.object(self.runner, "_spawn_supervised") as spawn:
+                daily.start(self.runner)
+                spawn.assert_not_called()
+        with patch.dict(os.environ, {"HERMES_GROUP_DAILY_RESET_HOUR": "24"}):
+            with self.assertRaises(ValueError):
+                daily.start(self.runner)
+        with patch.dict(os.environ, {"HERMES_GROUP_DAILY_RESET_HOUR": "4"}):
+            with patch.object(self.runner, "_spawn_supervised") as spawn:
+                daily.start(self.runner)
+                spawn.assert_called_once()
+                watcher_fn, name = spawn.call_args.args
+                self.assertEqual(name, "daily_group_reset")
+                self.assertTrue(callable(watcher_fn))
+                self.runner._running = False
+                await watcher_fn()
