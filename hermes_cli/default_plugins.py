@@ -81,8 +81,14 @@ def _core_still_ships(entry) -> bool:
     is that same test), so installing it by default only costs a clone and a dependency generation.
     It becomes a default on the core that drops the platform."""
     from hermes_cli.plugins import get_bundled_plugins_dir
+    bundled_dir = get_bundled_plugins_dir()
+    eager_raw = os.environ.get("HERMES_BUNDLED_EAGER_PLUGINS", "")
+    if eager_raw:
+        eager_set = {item.strip() for item in eager_raw.split(",") if item.strip()}
+        if entry.name in eager_set and (bundled_dir / entry.name).is_dir():
+            return True
     return entry.category == "platform" and (
-        get_bundled_plugins_dir() / "platforms" / entry.name / "__init__.py").is_file()
+        bundled_dir / "platforms" / entry.name / "__init__.py").is_file()
 
 
 def start_waits_for(entry) -> bool:

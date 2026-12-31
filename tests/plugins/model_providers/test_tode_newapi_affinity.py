@@ -165,6 +165,35 @@ def test_headers_are_not_sent_to_an_unrelated_endpoint():
     assert headers == {}
 
 
+def test_tode_profile_forwards_reasoning_effort_with_affinity():
+    transport = ChatCompletionsTransport()
+    token = _with_conversation("session-effort-root")
+    try:
+        kwargs_max = transport.build_kwargs(
+            "deepseek-flash",
+            [{"role": "user", "content": "hi"}],
+            provider_profile=tode,
+            base_url=NEWAPI_URL,
+            session_id="s1",
+            reasoning_config={"enabled": True, "effort": "max"},
+        )
+        kwargs_off = transport.build_kwargs(
+            "deepseek-flash",
+            [{"role": "user", "content": "hi"}],
+            provider_profile=tode,
+            base_url=NEWAPI_URL,
+            session_id="s1",
+            reasoning_config={"enabled": False},
+        )
+    finally:
+        reset_conversation_context(token)
+
+    assert _CONVERSATION_HEADER in kwargs_max["extra_headers"]
+    assert kwargs_max["reasoning_effort"] == "max"
+    assert _CONVERSATION_HEADER in kwargs_off["extra_headers"]
+    assert kwargs_off["reasoning_effort"] == "none"
+
+
 @pytest.mark.asyncio
 async def test_pre_turn_image_enrichment_binds_compression_stable_affinity(monkeypatch):
     """Gateway image preprocessing must bind affinity before run_conversation."""

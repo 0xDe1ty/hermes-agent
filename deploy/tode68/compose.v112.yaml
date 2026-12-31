@@ -3,7 +3,7 @@ name: hermes-tode68
 services:
   gateway-primary:
     container_name: hermes-gateway-primary
-    image: tode/hermes-agent:tode68-v1.1.2-rc1
+    image: tode/hermes-agent:tode68-20261231-v1.1.2
     restart: unless-stopped
     network_mode: host
     stop_grace_period: 120s

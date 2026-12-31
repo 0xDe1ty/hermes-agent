@@ -83,6 +83,7 @@ class TodeNewAPIProfile(ProviderProfile):
     def build_api_kwargs_extras(
         self,
         *,
+        reasoning_config: dict | None = None,
         session_id: str | None = None,
         **context: Any,
     ) -> tuple[dict[str, Any], dict[str, Any]]:
@@ -90,7 +91,18 @@ class TodeNewAPIProfile(ProviderProfile):
             base_url=context.get("base_url"),
             session_id=session_id,
         )
-        return {}, {"extra_headers": headers} if headers else {}
+        top_level: dict[str, Any] = {}
+        if headers:
+            top_level["extra_headers"] = headers
+        if isinstance(reasoning_config, dict) and reasoning_config.get("enabled") is False:
+            top_level["reasoning_effort"] = "none"
+        else:
+            from agent.reasoning_effort import requested_effort
+
+            effort = requested_effort(reasoning_config)
+            if effort:
+                top_level["reasoning_effort"] = effort
+        return {}, top_level
 
 
 tode = TodeNewAPIProfile(

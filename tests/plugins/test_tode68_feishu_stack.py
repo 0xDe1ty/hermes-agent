@@ -55,6 +55,22 @@ def test_eager_bundled_env_loads_feishu_before_streaming(monkeypatch):
     assert order == ["feishu", "hermes-lark-streaming"]
 
 
+def test_eager_bundled_suppresses_left_core_and_default_plugin_shadowing(tmp_path, monkeypatch):
+    from hermes_cli.default_plugins import _core_still_ships
+    from hermes_cli.left_core_migration.homes import plugin_present
+
+    entry = SimpleNamespace(category="platform", name="feishu")
+    monkeypatch.setenv("HERMES_BUNDLED_PLUGINS", str(BUNDLED_DIR))
+
+    monkeypatch.delenv("HERMES_BUNDLED_EAGER_PLUGINS", raising=False)
+    assert plugin_present("feishu", tmp_path) is False
+    assert _core_still_ships(entry) is False
+
+    monkeypatch.setenv("HERMES_BUNDLED_EAGER_PLUGINS", "feishu,hermes-lark-streaming")
+    assert plugin_present("feishu", tmp_path) is True
+    assert _core_still_ships(entry) is True
+
+
 def test_joint_inheritance_panel_collapsed_and_core_ships_false():
     _ensure_stack_loaded()
     feishu_mod = _find_feishu_adapter_module()

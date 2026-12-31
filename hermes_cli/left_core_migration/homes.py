@@ -174,8 +174,17 @@ def _home_env(home: Path, name: str, *, process_env: bool) -> str:
 
 
 def plugin_present(plugin: str, home: Path) -> bool:
-    """Installed in *home* (enabled or not: a user who disabled it chose to). Read-only."""
-    return (home / "plugins" / plugin).is_dir()
+    """Installed in *home* (enabled or not: a user who disabled it chose to) or eagerly bundled."""
+    if (home / "plugins" / plugin).is_dir():
+        return True
+    eager_raw = os.environ.get("HERMES_BUNDLED_EAGER_PLUGINS", "")
+    if eager_raw:
+        eager_set = {item.strip() for item in eager_raw.split(",") if item.strip()}
+        if plugin in eager_set:
+            from hermes_cli.plugins import get_bundled_plugins_dir
+            if (get_bundled_plugins_dir() / plugin).is_dir():
+                return True
+    return False
 
 
 def _placed(home: Path, plugin: str) -> Path:

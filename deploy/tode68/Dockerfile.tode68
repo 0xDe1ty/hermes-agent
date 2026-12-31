@@ -31,6 +31,8 @@ COPY gateway/run_inbound.py /opt/hermes/gateway/run_inbound.py
 COPY gateway/run_startup.py /opt/hermes/gateway/run_startup.py
 COPY gateway/slash_commands.py /opt/hermes/gateway/slash_commands.py
 COPY gateway/slash_commands_session.py /opt/hermes/gateway/slash_commands_session.py
+COPY hermes_cli/default_plugins.py /opt/hermes/hermes_cli/default_plugins.py
+COPY hermes_cli/left_core_migration/homes.py /opt/hermes/hermes_cli/left_core_migration/homes.py
 COPY hermes_cli/plugins.py /opt/hermes/hermes_cli/plugins.py
 COPY hermes_cli/plugins_discovery.py /opt/hermes/hermes_cli/plugins_discovery.py
 COPY terminal_backends/local.py /opt/hermes/terminal_backends/local.py
@@ -69,6 +71,8 @@ RUN set -eu; \
         /opt/hermes/gateway/run_startup.py \
         /opt/hermes/gateway/slash_commands.py \
         /opt/hermes/gateway/slash_commands_session.py \
+        /opt/hermes/hermes_cli/default_plugins.py \
+        /opt/hermes/hermes_cli/left_core_migration/homes.py \
         /opt/hermes/hermes_cli/plugins.py \
         /opt/hermes/hermes_cli/plugins_discovery.py \
         /opt/hermes/terminal_backends/local.py \
@@ -101,6 +105,8 @@ RUN set -eu; \
         /opt/hermes/gateway/run_startup.py \
         /opt/hermes/gateway/slash_commands.py \
         /opt/hermes/gateway/slash_commands_session.py \
+        /opt/hermes/hermes_cli/default_plugins.py \
+        /opt/hermes/hermes_cli/left_core_migration/homes.py \
         /opt/hermes/hermes_cli/plugins.py \
         /opt/hermes/hermes_cli/plugins_discovery.py \
         /opt/hermes/terminal_backends/local.py \
@@ -133,6 +139,8 @@ RUN set -eu; \
         /opt/hermes/gateway/run_startup.py \
         /opt/hermes/gateway/slash_commands.py \
         /opt/hermes/gateway/slash_commands_session.py \
+        /opt/hermes/hermes_cli/default_plugins.py \
+        /opt/hermes/hermes_cli/left_core_migration/homes.py \
         /opt/hermes/hermes_cli/plugins.py \
         /opt/hermes/hermes_cli/plugins_discovery.py \
         /opt/hermes/terminal_backends/local.py \
