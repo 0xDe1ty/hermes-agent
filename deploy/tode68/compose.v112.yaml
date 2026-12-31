@@ -1,0 +1,42 @@
+name: hermes-tode68
+
+services:
+  gateway-primary:
+    container_name: hermes-gateway-primary
+    image: tode/hermes-agent:tode68-v1.1.2-rc1
+    restart: unless-stopped
+    network_mode: host
+    stop_grace_period: 120s
+    volumes:
+      - /srv/hermes:/opt/data
+    env_file:
+      - /srv/hermes/.env
+    environment:
+      HERMES_UID: "10000"
+      HERMES_GID: "10000"
+      PATH: /opt/data/bin:/opt/hermes/bin:/opt/hermes/.venv/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+      GATEWAY_MULTIPLEX_PROFILES: "true"
+      HERMES_PROFILE_ISOLATION_ENFORCED: "true"
+      HERMES_PROFILE_ADMIN_USER_IDS: "cfgg8ef2"
+      HERMES_PROFILE_SHARED_READ_ROOTS: /opt/data/shared-skills:/opt/data/bin
+      HERMES_GATEWAY_LOCK_DIR: /opt/data/state/gateway-locks-primary
+      HERMES_GROUP_DAILY_RESET_HOUR: "4"
+      HERMES_BUNDLED_EAGER_PLUGINS: "feishu,hermes-lark-streaming"
+      HTTP_PROXY: http://127.0.0.1:17890
+      HTTPS_PROXY: http://127.0.0.1:17890
+      http_proxy: http://127.0.0.1:17890
+      https_proxy: http://127.0.0.1:17890
+      NO_PROXY: localhost,127.0.0.1,::1,192.168.0.0/16,10.0.0.0/8,172.16.0.0/12,.tode.ltd,.feishu.cn,.larksuite.com
+      no_proxy: localhost,127.0.0.1,::1,192.168.0.0/16,10.0.0.0/8,172.16.0.0/12,.tode.ltd,.feishu.cn,.larksuite.com
+    command: ["gateway", "run"]
+    healthcheck:
+      test: ["CMD-SHELL", "pgrep -f 'gateway.*run' >/dev/null"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+    logging:
+      driver: json-file
+      options:
+        max-size: 20m
+        max-file: "5"

@@ -1596,6 +1596,20 @@ class LocalEnvironment(HostEnvShell):
         ``tempfile.gettempdir()``; backend env before process env so terminal.env
         overrides work. Windows: ``%TEMP%`` often has spaces that break unquoted bash,
         so always the HERMES_HOME cache dir with forward slashes (bash- and Python-valid)."""
+        try:
+            from agent.profile_access import is_profile_admin, isolation_enforced, private_tmp_dir
+
+            if isolation_enforced() and not is_profile_admin():
+                return str(private_tmp_dir())
+        except PermissionError:
+            raise
+        except Exception as exc:
+            if os.getenv("HERMES_PROFILE_ISOLATION_ENFORCED", "").strip().lower() in {
+                "1", "true", "yes", "on"
+            }:
+                raise RuntimeError(
+                    f"Profile-isolated temp directory resolution failed: {exc}"
+                ) from exc
         if _IS_WINDOWS:
             for key in ("TERMINAL_TEMP_DIR", "TMPDIR"):
                 candidate = self.env.get(key) or os.environ.get(key)
@@ -1707,6 +1721,9 @@ class LocalEnvironment(HostEnvShell):
             # command must not take the gateway cgroup (and the messaging control plane)
             # down with it. See #70716.
             scoped_args, scope_unit, run_env = _foreground_scope_argv(args, run_env)
+            from agent.profile_access import sandbox_argv
+
+            scoped_args = sandbox_argv(list(scoped_args))
             proc = subprocess.Popen(
                 scoped_args, text=True, env=run_env, encoding="utf-8", errors="replace",
                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
@@ -1772,8 +1789,11 @@ class LocalEnvironment(HostEnvShell):
         from hermes_cli.process_identity import spawn_owned
         cwd = self.cwd
         prefix = self._launch_prefix(HostLaunch(cwd, "service", False))
+        from agent.profile_access import sandbox_argv
+
+        spawn_argv = sandbox_argv([*prefix, *argv])
         proc = spawn_owned(  # windows-footgun: ok — argv list, no shell; group kill gated on _IS_WINDOWS
-            [*prefix, *argv], purpose="long-lived environment process",
+            spawn_argv, purpose="long-lived environment process",
             env=_make_run_env({**self.env, **(child_env or {})}), cwd=cwd,
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
             **({"creationflags": windows_hide_flags()} if _IS_WINDOWS else {}))

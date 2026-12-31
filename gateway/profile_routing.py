@@ -82,6 +82,7 @@ class ProfileRoute:
         self, platform: str, guild_id: Optional[str] = None, chat_id: Optional[str] = None,
         thread_id: Optional[str] = None, parent_chat_id: Optional[str] = None,
         adapter_profile: Optional[str] = None, user_id: Optional[str] = None,
+        chat_type: Optional[str] = None,
     ) -> bool:
         """True if every discriminator the route declares holds (AND).
 
@@ -95,6 +96,8 @@ class ProfileRoute:
         if _bot_profile_key(self.bot_profile) != _bot_profile_key(adapter_profile):
             return False
         if self.user_id is not None and (not self.user_id.strip() or self.user_id != user_id):
+            return False
+        if self.user_id and chat_type is not None and chat_type not in {"dm", "private", "p2p"}:
             return False
         if self.thread_id and self.thread_id != thread_id:
             return False
@@ -182,11 +185,12 @@ def match_profile_route(
     routes: list[ProfileRoute], platform: str, guild_id: Optional[str] = None, chat_id: Optional[str] = None,
     thread_id: Optional[str] = None, parent_chat_id: Optional[str] = None,
     adapter_profile: Optional[str] = None, user_id: Optional[str] = None,
+    chat_type: Optional[str] = None,
 ) -> Optional[ProfileRoute]:
     """Return the first (most specific) matching route, or None."""
     for route in routes:
         if route.matches(platform, guild_id=guild_id, chat_id=chat_id, thread_id=thread_id,
                          parent_chat_id=parent_chat_id, adapter_profile=adapter_profile,
-                         user_id=user_id):
+                         user_id=user_id, chat_type=chat_type):
             return route
     return None

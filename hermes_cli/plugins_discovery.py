@@ -10,6 +10,7 @@ import contextlib
 import contextvars
 import importlib.metadata
 import logging
+import os
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set
@@ -321,6 +322,11 @@ def gate_manifest(
         return _placeholder(
             None, logging.DEBUG, "Skipping '%s' (model-provider, handled by providers/ discovery)", enabled=True)
     if manifest.source == "bundled":
+        eager_raw = os.environ.get("HERMES_BUNDLED_EAGER_PLUGINS", "")
+        if eager_raw:
+            eager_set = {item.strip() for item in eager_raw.split(",") if item.strip()}
+            if names & eager_set:
+                return ManifestGate("load")
         # Bundled backends auto-load; selection among them is ``<category>.provider`` config.
         if manifest.kind == "backend":
             return ManifestGate("load_now")

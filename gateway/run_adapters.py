@@ -1482,6 +1482,9 @@ class GatewayAdapterLifecycleMixin(GatewaySecondaryReconnectMixin):
         adapter.set_authorization_check(
             authorization_check or self._make_adapter_auth_check(adapter.platform)
         )
+        _set_preparer = getattr(adapter, "set_inbound_source_preparer", None)
+        if callable(_set_preparer):
+            _set_preparer(self.prepare_inbound_source)
         adapter.set_platform_event_handler(platform_event_handler or self._primary_platform_event_handler())
         if adapter.platform is Platform.RELAY:
             from gateway.relay.obligation_replay import wire_relay_obligation_replay

@@ -1842,6 +1842,7 @@ class BasePlatformAdapter(_SessionModelSettingsMixin, ABC):
         self._shared_listener_profile: Optional[str] = None
         # Registered by GatewayRunner (see set_authorization_check).
         self._authorization_check: Optional[Callable[[str, Optional[str], Optional[str]], bool]] = None
+        self._inbound_source_preparer: Optional[Callable[[Any], Awaitable[Any]]] = None
         # Auto-TTS on voice input: ``voice.auto_tts`` default plus per-chat /voice on|tts / off.
         self._auto_tts_default: bool = False
         self._auto_tts_mode: str = "all"  # Global scope: all (legacy) | voice_only.
@@ -2177,6 +2178,38 @@ class BasePlatformAdapter(_SessionModelSettingsMixin, ABC):
         """Register ``(user_id, chat_type, chat_id) -> bool``; adapters pulling external context
         (Slack thread replies) use it to flag non-allowlisted senders as unverified background."""
         self._authorization_check = callback
+
+    def set_inbound_source_preparer(
+        self, callback: Optional[Callable[[Any], Awaitable[Any]]]
+    ) -> None:
+        """Install the gateway-owned admission/routing preparation seam."""
+        self._inbound_source_preparer = callback
+
+    async def prepare_inbound_source(self, source: Any) -> Any:
+        """Prepare ``source`` once before any adapter/session key is derived."""
+        if getattr(source, "_gateway_inbound_prepared", False) is True:
+            return source
+        if getattr(source, "profile_prepare_rejected", None):
+            return None
+        callback = getattr(self, "_inbound_source_preparer", None)
+        if not callable(callback):
+            return source
+        try:
+            prepared = await callback(source)
+        except Exception:
+            logger.warning(
+                "[%s] Inbound source preparation failed; dropping message",
+                self.name,
+                exc_info=True,
+            )
+            source.profile_prepare_rejected = "profile_prepare_failed"
+            return None
+        if prepared is None:
+            if not getattr(source, "profile_prepare_rejected", None):
+                source.profile_prepare_rejected = "profile_prepare_rejected"
+            return None
+        prepared._gateway_inbound_prepared = True
+        return prepared
 
     def _is_sender_authorized(self, user_id: Optional[str], chat_type: Optional[str] = None,
                               chat_id: Optional[str] = None, *, is_bot: bool = False,
@@ -3766,6 +3799,11 @@ class BasePlatformAdapter(_SessionModelSettingsMixin, ABC):
                              "adapter. The adapter is connected and can send, but every inbound message is "
                              "discarded.", self.name)
             return
+
+        prepared_source = await self.prepare_inbound_source(event.source)
+        if prepared_source is None:
+            return
+        event.source = prepared_source
 
         if event.allow_gateway_control:
             coerce_plaintext_gateway_command(event)

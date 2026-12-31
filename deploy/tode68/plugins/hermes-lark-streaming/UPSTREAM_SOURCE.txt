@@ -1,0 +1,3 @@
+repo: /home/liao/code/hermes-lark-streaming (origin: https://github.com/Cheerwhy/hermes-lark-streaming.git)
+commit: fe0a536 (branch: codex/cardkit-v101-compat-20261211)
+version: 0.15.0

@@ -1,0 +1,5 @@
+repo: https://github.com/NousResearch/hermes-official-plugins
+commit: 7828002508f90f974b9381c6c0dcc5a72e044526
+subdir: feishu
+version: 2.1.3
+hermes_base: v1.1.2 (d8778557d325ba4ad5c7da02ec9717c7e7b72e66)

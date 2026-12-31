@@ -1413,6 +1413,21 @@ def _get_pre_tool_call_directive_details(
     if allowed is not None and tool_name not in allowed:
         fmt = getattr(_thread_tool_whitelist, "fmt", "Tool '{tool_name}' denied")
         return _PreToolCallDirective(action="block", message=fmt.format(tool_name=tool_name))
+    # Deployment-enforced multi-profile policy runs before configurable hooks so
+    # no profile can disable or rewrite its own security boundary.
+    try:
+        from agent.profile_access import get_pre_tool_call_block_message as _profile_block_msg
+
+        profile_block = _profile_block_msg(tool_name, args, task_id=task_id)
+    except Exception as exc:
+        if os.getenv("HERMES_PROFILE_ISOLATION_ENFORCED", "").strip().lower() in {
+            "1", "true", "yes", "on"
+        }:
+            profile_block = f"Profile isolation policy failed closed: {exc}"
+        else:
+            profile_block = None
+    if profile_block:
+        return _PreToolCallDirective(action="block", message=profile_block)
     from hermes_cli.lifecycle import invoke_hook as invoke_lifecycle_hook
     hook_results = invoke_lifecycle_hook(
         "pre_tool_call", tool_name=tool_name, args=args if isinstance(args, dict) else {},

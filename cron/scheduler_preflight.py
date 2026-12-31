@@ -291,16 +291,39 @@ def _primary_routes(primary_home, *, strict_managed: bool = False) -> list:
     return parse_profile_routes(routes_raw)
 
 
+def _dynamic_registry_for_current_home():
+    """Return ``(ProfileIdentityRegistry, active_profile_name)`` when serving a satellite profile."""
+    try:
+        from hermes_constants import get_default_hermes_root, get_hermes_home
+        primary_home = get_default_hermes_root().expanduser().resolve(strict=False)
+        current_home = _sched.Path(get_hermes_home()).expanduser().resolve(strict=False)
+        if primary_home == current_home:
+            return None, ""
+        profiles_root = primary_home / "profiles"
+        if current_home.parent != profiles_root:
+            return None, ""
+        from gateway.profile_provisioning import ProfileIdentityRegistry
+        registry = ProfileIdentityRegistry(primary_home)
+        if not registry.registry_path.is_file():
+            return None, ""
+        return registry, current_home.name
+    except Exception:
+        return None, ""
+
+
 def _delivery_platform_routed_from_primary_gateway(platform_name: str) -> bool:
     """True when the primary gateway routes this platform to the profile being served.
 
     scheduler is currently serving (preflight rescue, #97476).
     """
     platform_key = platform_name.lower()
-    return any(
+    if any(
         str(route.platform).lower() == platform_key
         for route in _primary_profile_routes_for_current_home()
-    )
+    ):
+        return True
+    registry, active_profile = _dynamic_registry_for_current_home()
+    return bool(registry is not None and active_profile and registry.has_bound_profile(active_profile, platform_key))
 
 
 # Platforms whose send scopes a thread/topic id to the target chat (Telegram topic, Slack thread_ts,
@@ -368,7 +391,15 @@ class SharedRouteAdapters:
         return owned if owned is not None else ()
 
     def __bool__(self) -> bool:
-        return bool(self.relay_adapters()) or (bool(self._primary) and bool(self._routes))
+        if bool(self.relay_adapters()):
+            return True
+        if bool(self._primary) and bool(self._routes):
+            return True
+        if bool(self._primary):
+            registry, active_profile = _dynamic_registry_for_current_home()
+            if registry is not None and active_profile and registry.has_bound_profile(active_profile):
+                return True
+        return False
 
     def relay_adapters(self) -> dict:
         """Expose only the shared Relay; delivery checks fronting and this profile's opt-out."""
@@ -434,6 +465,10 @@ class SharedRouteAdapters:
             if not route.matches(str(route.platform), **matched):
                 continue
             if self._dispatch_winner(route, matched, platform_key).profile == route.profile:
+                return True
+        registry, active_profile = _dynamic_registry_for_current_home()
+        if registry is not None and active_profile and chat_id:
+            if registry.lookup_profile_for_target(platform_key, chat_id) == active_profile:
                 return True
         return False
 

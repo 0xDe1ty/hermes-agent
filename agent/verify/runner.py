@@ -113,9 +113,17 @@ def _run_phase_command(
 ) -> PhaseResult:
     started = time.monotonic()
     try:
+        from agent.profile_access import is_profile_admin, isolation_enforced, sandbox_argv
+
+        run_kw = dict(_SUBPROCESS_KW)
+        if isolation_enforced() and not is_profile_admin():
+            run_command: Any = sandbox_argv(["/bin/sh", "-c", command])
+            run_kw["shell"] = False
+        else:
+            run_command = command
         proc = subprocess.run(
-            command, cwd=str(root), timeout=timeout, env=_phase_env(),
-            **_SUBPROCESS_KW, check=False,
+            run_command, cwd=str(root), timeout=timeout, env=_phase_env(),
+            **run_kw, check=False,
         )
         output, exit_code, timed_out = proc.stdout or "", proc.returncode, False
     except subprocess.TimeoutExpired as exc:
@@ -194,8 +202,16 @@ def _run_start_phase(
     started = time.monotonic()
     # Owned: the app leads its own group (clean group teardown below) and that group dies with this
     # process if it is killed mid-poll, instead of leaving the dev server running on the port.
+    from agent.profile_access import is_profile_admin, isolation_enforced, sandbox_argv
+
+    popen_kw = dict(_SUBPROCESS_KW)
+    if isolation_enforced() and not is_profile_admin():
+        spawn_command: Any = sandbox_argv(["/bin/sh", "-c", recipe.start])
+        popen_kw["shell"] = False
+    else:
+        spawn_command = recipe.start
     proc = spawn_owned(
-        recipe.start, purpose="verify-app", cwd=str(root), env=_phase_env(), **_SUBPROCESS_KW,
+        spawn_command, purpose="verify-app", cwd=str(root), env=_phase_env(), **popen_kw,
     )
     output = ""
     try:

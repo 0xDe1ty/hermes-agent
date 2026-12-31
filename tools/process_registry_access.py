@@ -34,11 +34,30 @@ def session_action_allowed(session, task_id: str, session_key: str) -> bool:
         return True
     if session_key and session_key == session.session_key:
         return True
+    try:
+        from agent.profile_access import is_profile_admin, isolation_enforced
+
+        isolated = isolation_enforced() and not is_profile_admin()
+    except Exception:
+        import os
+
+        isolated = os.getenv("HERMES_PROFILE_ISOLATION_ENFORCED", "").strip().lower() in {
+            "1", "true", "yes", "on"
+        }
+    if isolated and (not (task_id or session_key) or not (owner or session.session_key)):
+        return False
     from terminal_backends.process_registry_results import _owns_result
     # Compression continuations: the CLI and TUI rotate the session key, /v1/runs the task id
     # (its session key is a fresh run id per run), so either lineage ties the caller to its process.
-    if (task_id and _owns_result(task_id, owner)) or (session_key and _owns_result(session_key, session.session_key)):
-        return True
+    try:
+        if (task_id and _owns_result(task_id, owner)) or (session_key and _owns_result(session_key, session.session_key)):
+            return True
+    except Exception:
+        if isolated:
+            return False
+        raise
+    if isolated:
+        return False
     return not (task_id or session_key) or not (owner or session.session_key)
 
 

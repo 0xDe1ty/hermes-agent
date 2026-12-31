@@ -357,6 +357,18 @@ def _find_skill_in_other_profiles(name: str) -> list[tuple[str, Path]]:
     error can explain a wrong-profile mistake). Fail-quiet."""
     matches: list[tuple[str, Path]] = []
     try:
+        from agent.profile_access import is_profile_admin, isolation_enforced
+
+        if isolation_enforced() and not is_profile_admin():
+            return matches
+    except Exception:
+        import os
+
+        if os.getenv("HERMES_PROFILE_ISOLATION_ENFORCED", "").strip().lower() in {
+            "1", "true", "yes", "on"
+        }:
+            return matches
+    try:
         from hermes_constants import get_default_hermes_root
         root = get_default_hermes_root()
     except Exception:

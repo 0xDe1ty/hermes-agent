@@ -1380,6 +1380,8 @@ class GatewayInboundMixin(
             return None
         event, source, is_internal = _admitted
         if not is_internal:
+            from gateway.daily_group_reset import wait_for_reset
+            await wait_for_reset(self, source)
             from hermes_cli.observability.shared_metrics_events import record_gateway_slash_command
             record_gateway_slash_command(event)
         # TERMINAL-DECLINE LATCH TEARDOWN. Deliberately placed AFTER admission,
@@ -1561,8 +1563,45 @@ class GatewayInboundMixin(
                 video_paths.append(path)
         return image_paths, audio_paths, audio_file_paths, video_paths
 
+    def _affinity_conversation_id_for_session(self, session_id: Optional[str]) -> str:
+        """Return the compression-stable affinity id for a gateway session."""
+        physical_id = str(session_id or "").strip()
+        if not physical_id:
+            return ""
+        try:
+            store = getattr(self, "session_store", None)
+            lineage = None
+            scoped = getattr(store, "_scoped_persistence", None)
+            if callable(scoped):
+                persistence = scoped()
+                lineage_repo = getattr(persistence, "lineage", None)
+                lineage_fn = getattr(lineage_repo, "lineage", None)
+                if callable(lineage_fn):
+                    lineage = lineage_fn(physical_id)
+            if not lineage:
+                session_db = getattr(store, "_db", None)
+                get_lineage = getattr(session_db, "get_compression_lineage", None)
+                if callable(get_lineage):
+                    lineage = get_lineage(physical_id)
+            if (
+                isinstance(lineage, (list, tuple))
+                and lineage
+                and isinstance(lineage[0], str)
+                and lineage[0]
+            ):
+                return str(lineage[0])
+        except Exception:
+            logger.debug("vision enrichment: affinity lineage resolution failed", exc_info=True)
+        return physical_id
+
     async def _enrich_inbound_images(
-        self, source: SessionSource, session_key: str, message_text: str, image_paths: list[str]
+        self,
+        source: SessionSource,
+        session_key: str,
+        message_text: str,
+        image_paths: list[str],
+        *,
+        session_id: Optional[str] = None,
     ) -> str:
         """Route images natively (attach pixels at run_conversation) or pre-analyze them into text."""
         # See agent/image_routing.py. Offloaded to a thread: the decision does blocking network I/O
@@ -1593,9 +1632,22 @@ class GatewayInboundMixin(
             logger.debug("vision enrichment: session runtime resolution failed", exc_info=True)
 
         from agent.auxiliary_client import scoped_runtime_main
+        from agent.portal_tags import reset_conversation_context, set_conversation_context
 
-        with scoped_runtime_main(vision_runtime):
-            return await self._enrich_message_with_vision(message_text, image_paths)
+        resolved_sid = session_id
+        if not resolved_sid:
+            entry = getattr(getattr(self, "session_store", None), "_entries", {}).get(session_key)
+            resolved_sid = getattr(entry, "session_id", None)
+        affinity_conversation_id = self._affinity_conversation_id_for_session(resolved_sid)
+        if vision_runtime is not None and affinity_conversation_id:
+            vision_runtime["session_id"] = str(resolved_sid or "")
+            vision_runtime["cache_scope"] = affinity_conversation_id
+        affinity_token = set_conversation_context(affinity_conversation_id or None)
+        try:
+            with scoped_runtime_main(vision_runtime):
+                return await self._enrich_message_with_vision(message_text, image_paths)
+        finally:
+            reset_conversation_context(affinity_token)
 
     async def _echo_stt_transcripts(
         self, adapter, source: SessionSource, transcripts: list[str], *, metadata=None, log_context: str = "Transcript"
@@ -1823,7 +1875,14 @@ class GatewayInboundMixin(
         message_text = self._prefix_inbound_sender_context(event, source, message_text)
         image_paths, audio_paths, audio_file_paths, video_paths = self._classify_inbound_media(event, _pending_stt_prepared)
         if image_paths:
-            enriched = await self._enrich_inbound_images(source, session_key, message_text, image_paths)
+            entry = getattr(getattr(self, "session_store", None), "_entries", {}).get(session_key)
+            enriched = await self._enrich_inbound_images(
+                source,
+                session_key,
+                message_text,
+                image_paths,
+                session_id=getattr(entry, "session_id", None),
+            )
             message_text = record_vision_note(event, message_text, enriched, image_paths)
         if audio_paths:
             message_text = await self._enrich_inbound_voice(event, source, message_text, audio_paths)

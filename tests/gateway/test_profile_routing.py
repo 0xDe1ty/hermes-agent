@@ -240,3 +240,16 @@ class TestGatewayConfigRoundtrip:
         assert [(r.name, r.user_id, r.enabled, r.specificity) for r in restored] == [
             ("sender", "aad-456", True, 16), ("off", None, False, 4),
         ]
+
+
+def test_user_id_route_does_not_capture_group_chat():
+    from gateway.profile_routing import match_profile_route, parse_profile_routes
+
+    routes = parse_profile_routes([
+        {"name": "dm-user", "platform": "feishu", "user_id": "u1", "profile": "dm-u1"},
+        {"name": "grp", "platform": "feishu", "chat_id": "oc_group", "profile": "grp-1"},
+    ])
+    dm = match_profile_route(routes, "feishu", chat_id="oc_dm", user_id="u1", chat_type="dm")
+    grp = match_profile_route(routes, "feishu", chat_id="oc_group", user_id="u1", chat_type="group")
+    assert dm is not None and dm.profile == "dm-u1"
+    assert grp is not None and grp.profile == "grp-1"

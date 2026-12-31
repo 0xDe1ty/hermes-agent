@@ -139,8 +139,11 @@ def _guard_credential_read(host_target: Path, src: str) -> None:
     except Exception:
         return
     try:
+        from agent.profile_access import authorize_path
+
+        authorize_path(host_target, operation="read")
         raise_if_read_blocked(str(host_target))
-    except ValueError as exc:
+    except (ValueError, PermissionError) as exc:
         raise SourceUnsafe(str(exc), src=src, origin="file")
 
 

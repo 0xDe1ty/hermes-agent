@@ -1125,6 +1125,8 @@ async def _materialize_video(video_url: str, task_id: Optional[str], temp_paths:
         local_path = Path(await asyncio.to_thread(local_source_spelling, str(local_path)))
     if local_path.is_file():
         from agent.file_safety import raise_if_read_blocked
+        from agent.profile_access import authorize_path
+        authorize_path(local_path, operation="read")
         raise_if_read_blocked(str(local_path))
         logger.info("Using local video file: %s", video_url)
         return local_path

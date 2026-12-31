@@ -338,8 +338,17 @@ class GatewayAuthorizationMixin:
             self.config.profile_routes, source.platform.value, guild_id=getattr(source, "scope_id", None),
             chat_id=getattr(source, "chat_id", None), thread_id=getattr(source, "thread_id", None),
             parent_chat_id=getattr(source, "parent_chat_id", None), user_id=getattr(source, "user_id", None),
+            chat_type=getattr(source, "chat_type", None),
         )
-        return route is not None and route.profile == profile
+        if route is not None:
+            return route.profile == profile
+        checker = getattr(self, "_profile_auto_provision_enabled", None)
+        if callable(checker) and checker(source):
+            from gateway.profile_provisioning import ProfileIdentityRegistry
+            from hermes_constants import get_hermes_home
+            primary_home = Path(getattr(self, "_multiplex_primary_home", None) or get_hermes_home())
+            return ProfileIdentityRegistry(primary_home).lookup_profile(source) == profile
+        return False
 
     def _restored_transport_trusted(self, source: SessionSource, identity) -> bool:
         """Whether a persisted receiving bot can stand in for the live one. Routes saved before inferred
@@ -383,8 +392,27 @@ class GatewayAuthorizationMixin:
         if owned and (platform is None or platform in owned):
             return False
         routes = getattr(config, "profile_routes", None) or []
-        if not any(r.enabled and r.profile == profile_name and r.bot_profile is None for r in routes):
-            return False
+        routed = any(r.enabled and r.profile == profile_name and r.bot_profile is None for r in routes)
+        if not routed:
+            platforms = getattr(config, "platforms", None) or {}
+            platform_candidates = [platform] if platform is not None else list(platforms.keys())
+            auto_plat = None
+            for plat in platform_candidates:
+                pcfg = platforms.get(plat)
+                extra = getattr(pcfg, "extra", None)
+                raw = extra.get("profile_auto_provision", False) if isinstance(extra, dict) else False
+                if raw is True or str(raw or "").strip().lower() in {"1", "true", "yes", "on"}:
+                    auto_plat = plat.value if hasattr(plat, "value") else str(plat)
+                    break
+            if auto_plat is None:
+                return False
+            from gateway.profile_provisioning import ProfileIdentityRegistry
+            from hermes_constants import get_hermes_home
+            primary_home = Path(getattr(self, "_multiplex_primary_home", None) or get_hermes_home())
+            if not ProfileIdentityRegistry(primary_home).has_bound_profile(
+                profile_name, auto_plat if platform is not None else None
+            ):
+                return False
         from gateway.run import _multiplex_profile_homes
         try:
             return profile_name in {name for name, _home in _multiplex_profile_homes(config)}

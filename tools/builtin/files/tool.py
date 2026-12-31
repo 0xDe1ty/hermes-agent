@@ -729,6 +729,12 @@ def read_file_tool(path: str, offset: int = 1, limit: int = DEFAULT_READ_LIMIT, 
                 "block or produce infinite output.")
 
         _resolved = PurePosixPath(path) if unanchored else _resolve_path_for_task(path, task_id)
+        try:
+            from agent.profile_access import authorize_path
+
+            authorize_path(_resolved, operation="read")
+        except PermissionError as exc:
+            return tool_error(str(exc))
 
         # A read on a FIFO/socket blocks until the exec timeout: a self-shipped DoS.
         if _file_ops_uses_host_paths(_get_file_ops(task_id)):
@@ -1090,6 +1096,12 @@ def write_file_tool(path: str, content: str, task_id: str = "default",
     (unadvertised in the schema; the mirror rejection error teaches it — the
     cross-PROFILE guard it was named for no longer exists).
     """
+    try:
+        from agent.profile_access import authorize_path
+
+        authorize_path(_resolve_path_for_task(path, task_id), operation="write")
+    except PermissionError as exc:
+        return tool_error(str(exc))
     # write_file checks the binary-document guard before the mirror guard.
     preview = _write_file_preview(path, content, task_id)
     err = (_check_sensitive_path(path, task_id)
@@ -1212,6 +1224,13 @@ def patch_tool(mode: str | None = None, path: str | None = None, old_string: str
         _paths_to_check += collected[0]
         _content_write_paths += collected[1]
         _entry_paths = collected[2]
+    for _p in _paths_to_check:
+        try:
+            from agent.profile_access import authorize_path
+
+            authorize_path(_resolve_path_for_task(_p, task_id), operation="write")
+        except PermissionError as exc:
+            return tool_error(str(exc))
     precheck_err = _write_precheck_error(
         _paths_to_check, _content_write_paths, task_id, cross_profile,
         _patch_preview(path, old_string, new_string, patch if shape is PatchShape.V4A else None, _paths_to_check,
@@ -1339,6 +1358,12 @@ def search_tool(pattern: str, target: str = "content", path: str = ".",
             # path is itself denylisted (that error wins).
             if isinstance(exc, RuntimeError) and not get_read_block_error(path):
                 raise
+        try:
+            from agent.profile_access import authorize_path
+
+            authorize_path(resolved_search_path, operation="read")
+        except PermissionError as exc:
+            return tool_error(str(exc))
         block_error = get_read_block_error(resolved_search_path)
         if block_error:
             return tool_error(block_error)

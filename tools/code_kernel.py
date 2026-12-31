@@ -811,17 +811,29 @@ def _stderr_reader(kernel: SessionKernel) -> None:
 
 
 def _bind_rpc_socket(kernel: SessionKernel) -> str:
-    """Bind the tool-RPC listener: loopback TCP on Windows, 0600 UDS elsewhere."""
-    if _IS_WINDOWS:
+    """Bind the tool-RPC listener: loopback TCP on Windows or long isolated paths, 0600 UDS elsewhere."""
+    from agent.profile_access import is_profile_admin, isolation_enforced, private_rpc_dir
+
+    isolated = isolation_enforced() and not is_profile_admin()
+    if isolated:
+        sock_tmpdir = str(private_rpc_dir())
+        candidate_sock_path = os.path.join(sock_tmpdir, f"r_{uuid.uuid4().hex[:8]}.sock")
+        use_tcp = _IS_WINDOWS or len(os.fsencode(candidate_sock_path)) >= 100
+    else:
+        use_tcp = _IS_WINDOWS
+        candidate_sock_path = ""
+    if use_tcp:
         kernel.sock_path = None
         server_sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         server_sock.bind(("127.0.0.1", 0))
         host, port = server_sock.getsockname()[:2]
         rpc_endpoint = f"tcp://{host}:{port}"
     else:
-        from hermes_constants import socket_safe_tmpdir
-        sock_tmpdir = socket_safe_tmpdir()
-        rpc_endpoint = kernel.sock_path = os.path.join(sock_tmpdir, f"hermes_rpc_{uuid.uuid4().hex}.sock")
+        if not isolated:
+            from hermes_constants import socket_safe_tmpdir
+            sock_tmpdir = socket_safe_tmpdir()
+            candidate_sock_path = os.path.join(sock_tmpdir, f"hermes_rpc_{uuid.uuid4().hex}.sock")
+        rpc_endpoint = kernel.sock_path = candidate_sock_path
         server_sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         server_sock.bind(kernel.sock_path)
         os.chmod(kernel.sock_path, 0o600)
@@ -863,9 +875,13 @@ def _parent_process_handle(child_env: dict[str, str]):
 
 def _spawn(kernel: SessionKernel, *, child_python: str, child_cwd: str,
            sandbox_tools: frozenset, max_tool_calls: int, task_id: str = "") -> None:
+    from agent.profile_access import is_profile_admin, isolation_enforced, private_tmp_dir, sandbox_argv
     from tools.code_execution_env import _build_child_env
     from tools.code_execution_tool import generate_hermes_tools_module
-    kernel.tmpdir = tempfile.mkdtemp(prefix="hermes_kernel_")
+    if isolation_enforced() and not is_profile_admin():
+        kernel.tmpdir = tempfile.mkdtemp(prefix="hermes_kernel_", dir=private_tmp_dir())
+    else:
+        kernel.tmpdir = tempfile.mkdtemp(prefix="hermes_kernel_")
     kernel.rpc_token = secrets.token_urlsafe(32)
     kernel.sentinel = "@@HERMES-KERNEL-" + secrets.token_urlsafe(16) + "@@"
     rpc_endpoint = _bind_rpc_socket(kernel)
@@ -885,9 +901,10 @@ def _spawn(kernel: SessionKernel, *, child_python: str, child_cwd: str,
     # and hands that group to the owner-death supervisor: the whole group dies the moment this
     # process dies, by any cause. A kernel-only death pipe let a cell's subprocesses outlive the host.
     from hermes_cli.process_identity import spawn_owned
+    kernel_argv = sandbox_argv([*agent_job_prefix(program=child_python), child_python, os.path.join(kernel.tmpdir, "hermes_kernel_runner.py")])
     try:
         kernel.proc = spawn_owned(
-            [*agent_job_prefix(program=child_python), child_python, os.path.join(kernel.tmpdir, "hermes_kernel_runner.py")], purpose="code-kernel",
+            kernel_argv, purpose="code-kernel",
             # Strict mode passes an empty cwd: the kernel's staging dir plays the per-call tmpdir's role.
             cwd=child_cwd or kernel.tmpdir, env=child_env,
             stdout=subprocess.PIPE, stderr=subprocess.PIPE, stdin=subprocess.PIPE,

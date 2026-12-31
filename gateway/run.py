@@ -3163,6 +3163,7 @@ class GatewayRunner(
         self._init_runtime_caches()
         self._init_session_db()
         self._init_registries_and_clocks()
+        self._multiplex_primary_home = Path(get_hermes_home())
 
     def _open_session_db_for_active_scope(self, raise_on_error: bool = False) -> Any:
         """Storage interface handle for the active profile scope, resolved per access (not in ``__init__``)
@@ -3430,6 +3431,116 @@ class GatewayRunner(
             return get_active_profile_name() or "default"
         except Exception:
             return "default"
+
+    def _profile_auto_provision_enabled(self, source: SessionSource) -> bool:
+        """Whether this platform opts in to authorized dynamic Profile creation."""
+        platform_config = None
+        adapter_lookup = getattr(self, "_delivery_adapter_for", None) or getattr(self, "_adapter_for_source", None)
+        adapter = None
+        if callable(adapter_lookup):
+            try:
+                adapter = adapter_lookup(source)
+            except Exception:
+                adapter = None
+        platform_config = getattr(adapter, "config", None)
+        if platform_config is None:
+            platforms = getattr(getattr(self, "config", None), "platforms", None)
+            if isinstance(platforms, dict):
+                platform_config = platforms.get(getattr(source, "platform", None))
+        extra = getattr(platform_config, "extra", None)
+        if not isinstance(extra, dict):
+            return False
+        raw = extra.get("profile_auto_provision", False)
+        if isinstance(raw, bool):
+            return raw
+        return str(raw or "").strip().lower() in {"1", "true", "yes", "on"}
+
+    async def prepare_inbound_source(
+        self, source: SessionSource
+    ) -> Optional[SessionSource]:
+        """Authorize, resolve, and stamp auto-provisioned ingress identity.
+
+        Called by adapters before they derive any batch/busy/session key or
+        download attachments. Platforms without ``profile_auto_provision`` keep
+        their existing ingress behavior.
+        """
+        config = getattr(self, "config", None)
+        if not getattr(config, "multiplex_profiles", False):
+            return source
+        if not self._profile_auto_provision_enabled(source):
+            return source
+
+        primary_home = Path(
+            getattr(self, "_multiplex_primary_home", None) or get_hermes_home()
+        )
+        source._authorization_profile_home = primary_home
+        try:
+            authorized = self._is_user_authorized_for_source(source)
+        except Exception:
+            logger.warning(
+                "Inbound source authorization failed during profile preparation",
+                exc_info=True,
+            )
+            source.profile_prepare_rejected = "authorization_failed"
+            return None
+        if not authorized:
+            source.profile_prepare_rejected = "unauthorized"
+            return None
+
+        static_profile = str(getattr(source, "profile", "") or "").strip() or None
+        if static_profile is None and getattr(config, "profile_routes", None):
+            try:
+                static_profile = self._profile_name_for_source(source)
+            except Exception as exc:
+                from gateway.profile_routing import ProfileRouteRejected
+
+                if isinstance(exc, ProfileRouteRejected):
+                    source.profile_prepare_rejected = "profile_not_served"
+                    return None
+                logger.warning("Static profile resolution failed", exc_info=True)
+                source.profile_prepare_rejected = "profile_route_failed"
+                return None
+
+        from gateway.profile_provisioning import (
+            ProfileIdentityRegistry,
+            ProfileProvisionRejected,
+        )
+
+        registry = ProfileIdentityRegistry(primary_home)
+        try:
+            identity_key, _digest, _kind = registry.identity_for_source(source)
+        except ProfileProvisionRejected as exc:
+            source.profile_prepare_rejected = exc.code
+            return None
+        locks = self.__dict__.setdefault("_profile_prepare_locks", {})
+        identity_lock = locks.get(identity_key)
+        if identity_lock is None:
+            identity_lock = asyncio.Lock()
+            locks[identity_key] = identity_lock
+        try:
+            async with identity_lock:
+                profile = await asyncio.to_thread(
+                    registry.resolve_or_provision,
+                    source,
+                    static_profile=static_profile,
+                    profile_allowlist=getattr(
+                        config, "multiplex_profile_allowlist", None
+                    ),
+                )
+        except ProfileProvisionRejected as exc:
+            logger.warning(
+                "Rejecting inbound profile preparation (%s): %s",
+                exc.code,
+                exc,
+            )
+            source.profile_prepare_rejected = exc.code
+            return None
+        except Exception:
+            logger.warning("Profile provisioning failed", exc_info=True)
+            source.profile_prepare_rejected = "profile_provision_failed"
+            return None
+        source.profile = profile
+        return source
 
     def _is_user_authorized_for_source(
         self, source: SessionSource, *, allow_adapter_delegation: bool = True) -> bool:
@@ -3788,7 +3899,8 @@ class GatewayRunner(
                 routes, platform=source.platform.value, guild_id=getattr(source, "guild_id", None),
                 chat_id=source.chat_id, thread_id=getattr(source, "thread_id", None),
                 parent_chat_id=getattr(source, "parent_chat_id", None),
-                adapter_profile=adapter_profile, user_id=getattr(source, "user_id", None))
+                adapter_profile=adapter_profile, user_id=getattr(source, "user_id", None),
+                chat_type=getattr(source, "chat_type", None))
         except Exception as exc:
             logger.warning(
                 "Rejecting %s/%s: profile route matching failed",

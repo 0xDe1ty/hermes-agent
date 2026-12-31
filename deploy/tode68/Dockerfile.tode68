@@ -1,0 +1,159 @@
+ARG BASE_IMAGE=nousresearch/hermes-agent@sha256:9f8dd7b15c93167a77a9fc0b72eca822d1ff35c322f5cdd0381c3bb18ca3d312
+FROM ${BASE_IMAGE}
+
+ARG TODE68_REVISION=dev
+
+USER root
+WORKDIR /opt/hermes
+
+# Runtime dependencies for official feishu 2.1.3 plugin and hermes-lark-streaming 0.15.0.
+# v1.1.2 dropped PyYAML in favor of ruamel.yaml, so PyYAML>=6.0 must be installed explicitly.
+RUN set -eu; \
+    if command -v uv >/dev/null 2>&1; then \
+        uv pip install --python /opt/hermes/.venv/bin/python \
+            "lark-oapi>=1.7.5,<2" "qrcode>=7.4.2,<8" "PyYAML>=6.0"; \
+    else \
+        /opt/hermes/.venv/bin/python -m pip install --no-cache-dir \
+            "lark-oapi>=1.7.5,<2" "qrcode>=7.4.2,<8" "PyYAML>=6.0"; \
+    fi; \
+    rm -rf /root/.cache/uv /root/.cache/pip /opt/hermes/.venv/.lock
+
+# TODE68 core overlays (v1.1.2 + profile isolation/Landlock, dynamic provisioning,
+# daily group reset, eager bundled plugin opt-in, NewAPI affinity vision hook).
+COPY agent/profile_access.py /opt/hermes/agent/profile_access.py
+COPY agent/profile_sandbox.py /opt/hermes/agent/profile_sandbox.py
+COPY agent/verify/runner.py /opt/hermes/agent/verify/runner.py
+COPY cron/scheduler_preflight.py /opt/hermes/cron/scheduler_preflight.py
+COPY gateway/authz_mixin.py /opt/hermes/gateway/authz_mixin.py
+COPY gateway/daily_group_reset.py /opt/hermes/gateway/daily_group_reset.py
+COPY gateway/platforms/base.py /opt/hermes/gateway/platforms/base.py
+COPY gateway/profile_provisioning.py /opt/hermes/gateway/profile_provisioning.py
+COPY gateway/profile_routing.py /opt/hermes/gateway/profile_routing.py
+COPY gateway/run.py /opt/hermes/gateway/run.py
+COPY gateway/run_adapters.py /opt/hermes/gateway/run_adapters.py
+COPY gateway/run_busy.py /opt/hermes/gateway/run_busy.py
+COPY gateway/run_inbound.py /opt/hermes/gateway/run_inbound.py
+COPY gateway/run_startup.py /opt/hermes/gateway/run_startup.py
+COPY gateway/slash_commands.py /opt/hermes/gateway/slash_commands.py
+COPY gateway/slash_commands_session.py /opt/hermes/gateway/slash_commands_session.py
+COPY hermes_cli/plugins.py /opt/hermes/hermes_cli/plugins.py
+COPY hermes_cli/plugins_discovery.py /opt/hermes/hermes_cli/plugins_discovery.py
+COPY terminal_backends/local.py /opt/hermes/terminal_backends/local.py
+COPY terminal_backends/process_registry.py /opt/hermes/terminal_backends/process_registry.py
+COPY tools/builtin/files/tool.py /opt/hermes/tools/builtin/files/tool.py
+COPY tools/code_execution_tool.py /opt/hermes/tools/code_execution_tool.py
+COPY tools/code_kernel.py /opt/hermes/tools/code_kernel.py
+COPY tools/image_source.py /opt/hermes/tools/image_source.py
+COPY tools/process_registry_access.py /opt/hermes/tools/process_registry_access.py
+COPY tools/session_search_tool.py /opt/hermes/tools/session_search_tool.py
+COPY tools/skill_manager_tool.py /opt/hermes/tools/skill_manager_tool.py
+COPY tools/vision_tools.py /opt/hermes/tools/vision_tools.py
+
+# Bundled TODE68 provider and Feishu streaming plugin stack (NOT under plugins/platforms/).
+COPY plugins/model-providers/tode/ /opt/hermes/plugins/model-providers/tode/
+COPY deploy/tode68/plugins/feishu/ /opt/hermes/plugins/feishu/
+COPY deploy/tode68/plugins/hermes-lark-streaming/ /opt/hermes/plugins/hermes-lark-streaming/
+
+RUN set -eu; \
+    test ! -e /opt/hermes/plugins/platforms/feishu; \
+    test ! -e /opt/hermes/tools/feishu_doc_tool.py; \
+    chown -R root:root \
+        /opt/hermes/agent/profile_access.py \
+        /opt/hermes/agent/profile_sandbox.py \
+        /opt/hermes/agent/verify/runner.py \
+        /opt/hermes/cron/scheduler_preflight.py \
+        /opt/hermes/gateway/authz_mixin.py \
+        /opt/hermes/gateway/daily_group_reset.py \
+        /opt/hermes/gateway/platforms/base.py \
+        /opt/hermes/gateway/profile_provisioning.py \
+        /opt/hermes/gateway/profile_routing.py \
+        /opt/hermes/gateway/run.py \
+        /opt/hermes/gateway/run_adapters.py \
+        /opt/hermes/gateway/run_busy.py \
+        /opt/hermes/gateway/run_inbound.py \
+        /opt/hermes/gateway/run_startup.py \
+        /opt/hermes/gateway/slash_commands.py \
+        /opt/hermes/gateway/slash_commands_session.py \
+        /opt/hermes/hermes_cli/plugins.py \
+        /opt/hermes/hermes_cli/plugins_discovery.py \
+        /opt/hermes/terminal_backends/local.py \
+        /opt/hermes/terminal_backends/process_registry.py \
+        /opt/hermes/tools/builtin/files/tool.py \
+        /opt/hermes/tools/code_execution_tool.py \
+        /opt/hermes/tools/code_kernel.py \
+        /opt/hermes/tools/image_source.py \
+        /opt/hermes/tools/process_registry_access.py \
+        /opt/hermes/tools/session_search_tool.py \
+        /opt/hermes/tools/skill_manager_tool.py \
+        /opt/hermes/tools/vision_tools.py \
+        /opt/hermes/plugins/model-providers/tode \
+        /opt/hermes/plugins/feishu \
+        /opt/hermes/plugins/hermes-lark-streaming; \
+    chmod 0644 \
+        /opt/hermes/agent/profile_access.py \
+        /opt/hermes/agent/profile_sandbox.py \
+        /opt/hermes/agent/verify/runner.py \
+        /opt/hermes/cron/scheduler_preflight.py \
+        /opt/hermes/gateway/authz_mixin.py \
+        /opt/hermes/gateway/daily_group_reset.py \
+        /opt/hermes/gateway/platforms/base.py \
+        /opt/hermes/gateway/profile_provisioning.py \
+        /opt/hermes/gateway/profile_routing.py \
+        /opt/hermes/gateway/run.py \
+        /opt/hermes/gateway/run_adapters.py \
+        /opt/hermes/gateway/run_busy.py \
+        /opt/hermes/gateway/run_inbound.py \
+        /opt/hermes/gateway/run_startup.py \
+        /opt/hermes/gateway/slash_commands.py \
+        /opt/hermes/gateway/slash_commands_session.py \
+        /opt/hermes/hermes_cli/plugins.py \
+        /opt/hermes/hermes_cli/plugins_discovery.py \
+        /opt/hermes/terminal_backends/local.py \
+        /opt/hermes/terminal_backends/process_registry.py \
+        /opt/hermes/tools/builtin/files/tool.py \
+        /opt/hermes/tools/code_execution_tool.py \
+        /opt/hermes/tools/code_kernel.py \
+        /opt/hermes/tools/image_source.py \
+        /opt/hermes/tools/process_registry_access.py \
+        /opt/hermes/tools/session_search_tool.py \
+        /opt/hermes/tools/skill_manager_tool.py \
+        /opt/hermes/tools/vision_tools.py; \
+    find /opt/hermes/plugins/model-providers/tode -type d -exec chmod 0555 {} +; \
+    find /opt/hermes/plugins/model-providers/tode -type f -exec chmod 0444 {} +; \
+    chmod -R a+rX,go-w /opt/hermes/plugins/feishu /opt/hermes/plugins/hermes-lark-streaming; \
+    /opt/hermes/.venv/bin/python -m compileall -q \
+        /opt/hermes/agent/profile_access.py \
+        /opt/hermes/agent/profile_sandbox.py \
+        /opt/hermes/agent/verify/runner.py \
+        /opt/hermes/cron/scheduler_preflight.py \
+        /opt/hermes/gateway/authz_mixin.py \
+        /opt/hermes/gateway/daily_group_reset.py \
+        /opt/hermes/gateway/platforms/base.py \
+        /opt/hermes/gateway/profile_provisioning.py \
+        /opt/hermes/gateway/profile_routing.py \
+        /opt/hermes/gateway/run.py \
+        /opt/hermes/gateway/run_adapters.py \
+        /opt/hermes/gateway/run_busy.py \
+        /opt/hermes/gateway/run_inbound.py \
+        /opt/hermes/gateway/run_startup.py \
+        /opt/hermes/gateway/slash_commands.py \
+        /opt/hermes/gateway/slash_commands_session.py \
+        /opt/hermes/hermes_cli/plugins.py \
+        /opt/hermes/hermes_cli/plugins_discovery.py \
+        /opt/hermes/terminal_backends/local.py \
+        /opt/hermes/terminal_backends/process_registry.py \
+        /opt/hermes/tools/builtin/files/tool.py \
+        /opt/hermes/tools/code_execution_tool.py \
+        /opt/hermes/tools/code_kernel.py \
+        /opt/hermes/tools/image_source.py \
+        /opt/hermes/tools/process_registry_access.py \
+        /opt/hermes/tools/session_search_tool.py \
+        /opt/hermes/tools/skill_manager_tool.py \
+        /opt/hermes/tools/vision_tools.py \
+        /opt/hermes/plugins/model-providers/tode \
+        /opt/hermes/plugins/feishu \
+        /opt/hermes/plugins/hermes-lark-streaming; \
+    /opt/hermes/.venv/bin/python -c 'import json, os, pathlib; stamp_path = pathlib.Path("/opt/hermes/install-stamp.json"); stamp = json.loads(stamp_path.read_text(encoding="utf-8")) if stamp_path.is_file() else {}; stamp["tode68Revision"] = os.environ.get("TODE68_REVISION", "dev"); stamp["upstreamVersion"] = "v1.1.2"; stamp["upstreamCommit"] = "d8778557d325ba4ad5c7da02ec9717c7e7b72e66"; stamp_path.write_text(json.dumps(stamp, sort_keys=True) + "\n", encoding="utf-8"); stamp_path.chmod(0o644); prov_path = pathlib.Path("/etc/hermes/image-provenance.json"); prov_path.parent.mkdir(parents=True, exist_ok=True); prov = {"schema": 1, "deployment_kind": "image", "manager": "docker", "image": "tode/hermes-agent", "version": "1.1.2+tode68", "revision": os.environ.get("TODE68_REVISION", "dev"), "upstream_version": "v1.1.2", "upstream_commit": "d8778557d325ba4ad5c7da02ec9717c7e7b72e66"}; prov_path.write_text(json.dumps(prov, sort_keys=True, separators=(",", ":")) + "\n", encoding="utf-8"); prov_path.chmod(0o444)'; \
+    find /opt/hermes/.venv -maxdepth 2 -name '.lock' -delete
+
+ENV HERMES_BUNDLED_EAGER_PLUGINS="feishu,hermes-lark-streaming"

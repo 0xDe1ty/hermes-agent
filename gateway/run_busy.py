@@ -597,6 +597,8 @@ class GatewayBusySessionMixin:
         self, session_key: str, source: SessionSource
     ) -> tuple[Any, Optional[str]]:
         """Claim a cross-process active-session slot for a new gateway turn."""
+        if session_key in getattr(self, "_daily_group_reset_gates", {}):
+            return None, "会话正在自动重置，请稍后重试。"
         if self._is_session_running(session_key):
             return None, None
         limit_message = self._active_session_limit_message(session_key)

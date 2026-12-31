@@ -784,6 +784,13 @@ def execute_code(
     from tools.terminal_tool import _get_env_config, _docker_has_host_access
     _env_config = _get_env_config()
     env_type = _env_config["env_type"]
+    from agent.profile_access import is_profile_admin, isolation_enforced
+
+    if isolation_enforced() and not is_profile_admin() and env_type != "local":
+        return tool_error(
+            "Profile-isolated execute_code requires the local Landlock backend; "
+            "refusing an unsandboxed remote execution backend."
+        )
     # Arbitrary Python never passes through terminal()/DANGEROUS_PATTERNS, so guard the whole
     # script before either dispatch path spawns it — in this (tool-executor) thread, which holds
     # the session context. A Docker sandbox with host bind mounts gets no container fast-path.

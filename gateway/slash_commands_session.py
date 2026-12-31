@@ -333,13 +333,17 @@ class GatewaySessionCommandsMixin:
         """Handle /new or /reset command."""
         event.accept_interrupt()  # past admission and slash access: the adapter may cancel the turn
         source = event.source
+        if not getattr(event, "_scheduled_daily_reset", False):
+            from gateway.daily_group_reset import wait_for_reset
+            await wait_for_reset(self, source)
         session_key = self._session_key_for_source(source)
         await self._hm_stop_owner_turn(session_key, arrival=getattr(event, '_relay_arrival', None))
         self._invalidate_session_run_generation(session_key, reason="session_reset")
         # Evict the running-agent slot now that the generation is bumped: the in-flight run's own
         # guarded release (old generation) returns False and would leave a zombie slot that silently
         # drops all later messages. Idempotent, so the run's finally calling it again is harmless.
-        self._release_running_agent_state(session_key)
+        if not getattr(event, "_scheduled_daily_reset", False):
+            self._release_running_agent_state(session_key)
         # Snapshot the old entry so on_session_finalize can report the expiring session id.
         # Evict the running-agent slot now that the generation is bumped. The in-flight run's own guarded
         # release (run_generation=old) will return False and leave its dead agent behind; clearing here

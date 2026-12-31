@@ -893,6 +893,18 @@ def _cross_profile_reads_confined(*policy) -> bool:
     launch profile's home. *policy*: the session's frozen policy (``None``: none) when it is not
     bound yet; omitted, the bound one is judged.
     """
+    try:
+        from agent.profile_access import is_profile_admin, isolation_enforced
+
+        if isolation_enforced() and not is_profile_admin():
+            return True
+    except Exception:
+        import os
+
+        if os.getenv("HERMES_PROFILE_ISOLATION_ENFORCED", "").strip().lower() in {
+            "1", "true", "yes", "on"
+        }:
+            return True
     from agent.secret_scope import serves_routed_profile
     from hermes_cli.profiles import get_profile_dir
     from hermes_constants import get_hermes_home, hermes_home_key
@@ -906,6 +918,9 @@ def _resolve_profile_db(profile: str, handles: ExitStack):
     """Another profile's store opened read-only (safe on a live DB) and closed with *handles*; None = current."""
     if profile is None or not str(profile).strip():
         return None
+    from agent.profile_access import authorize_profile
+
+    authorize_profile(str(profile), operation="session read")
     from hermes_cli import profiles as profiles_mod
     from hermes_constants import get_hermes_home, hermes_home_key
     from persistence_assembly import open_persistence_reader
